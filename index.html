@@ -61,7 +61,7 @@
             height: 100%;
         }
 
-        /* 頂部資訊欄 (HUD)：單排緊湊排列，題目置中 */
+        /* 頂部資訊欄 (HUD)：左右等寬對稱，確保題目看板精準置於正中央 */
         #hud {
             position: absolute;
             top: 0;
@@ -91,8 +91,8 @@
             background: rgba(15, 23, 42, 0.82);
             border: 1.5px solid rgba(56, 189, 248, 0.45);
             border-radius: 999px;
-            padding: clamp(3px, 0.6vh, 5px) clamp(6px, 1.4vw, 10px);
-            font-size: clamp(0.68rem, 2.2vw, 0.88rem);
+            padding: clamp(3px, 0.6vh, 5px) clamp(6px, 1.3vw, 10px);
+            font-size: clamp(0.68rem, 2.1vw, 0.86rem);
             font-weight: 700;
             display: flex;
             align-items: center;
@@ -102,17 +102,16 @@
             box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
         }
 
-        /* 題目顯示看板：置於正中央與左右按鈕緊湊同排 */
+        /* 題目顯示看板：置於正中央 */
         #question-board {
-            flex: 0 1 auto;
+            flex: 0 0 auto;
             background: linear-gradient(135deg, rgba(30, 58, 138, 0.94), rgba(15, 23, 42, 0.96));
             border: 2px solid var(--accent);
             border-radius: 14px;
-            padding: clamp(4px, 0.7vh, 6px) clamp(10px, 2.4vw, 18px);
+            padding: clamp(4px, 0.7vh, 6px) clamp(10px, 2.2vw, 18px);
             text-align: center;
             box-shadow: 0 4px 14px rgba(250, 204, 21, 0.28), inset 0 0 10px rgba(250, 204, 21, 0.18);
-            min-width: 0;
-            max-width: 48%;
+            max-width: 44%;
             transition: border-color 0.3s ease, background 0.3s ease;
         }
 
@@ -124,7 +123,7 @@
 
         #question-text {
             font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
-            font-size: clamp(0.95rem, 3.6vw, 1.65rem);
+            font-size: clamp(0.95rem, 3.5vw, 1.65rem);
             font-weight: 700;
             color: #ffffff;
             text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6), 0 0 10px rgba(250, 204, 21, 0.55);
@@ -152,9 +151,10 @@
             transition: width 0.25s ease;
         }
 
+        /* 右側區塊：分數（在題目與自動射擊之間） + 自動射擊 + 音效 */
         .controls-group {
             display: flex;
-            gap: clamp(4px, 0.8vw, 6px);
+            gap: clamp(3px, 0.8vw, 6px);
             pointer-events: auto;
             flex: 1 1 0;
             min-width: 0;
@@ -167,12 +167,12 @@
             border: 1.5px solid rgba(148, 163, 184, 0.45);
             color: white;
             border-radius: 50%;
-            width: clamp(28px, 4.4vw, 35px);
-            height: clamp(28px, 4.4vw, 35px);
+            width: clamp(28px, 4.3vw, 35px);
+            height: clamp(28px, 4.3vw, 35px);
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: clamp(0.85rem, 2.5vw, 1.05rem);
+            font-size: clamp(0.82rem, 2.4vw, 1.02rem);
             cursor: pointer;
             transition: all 0.15s ease;
             flex-shrink: 0;
@@ -192,15 +192,20 @@
         /* 針對極窄手機螢幕的頂部微調 */
         @media (max-width: 430px) {
             .stat-badge {
-                padding: 3px 6px;
-                font-size: 0.68rem;
+                padding: 3px 5px;
+                font-size: 0.65rem;
+            }
+            .icon-btn {
+                width: 26px;
+                height: 26px;
+                font-size: 0.78rem;
             }
             #question-board {
-                padding: 4px 9px;
-                max-width: 44%;
+                padding: 4px 8px;
+                max-width: 40%;
             }
             #question-text {
-                font-size: 0.92rem;
+                font-size: 0.88rem;
             }
         }
 
@@ -595,7 +600,7 @@
     <!-- 遊戲畫布 -->
     <canvas id="gameCanvas"></canvas>
 
-    <!-- 頂部抬頭顯示器 (HUD)：單排緊湊配置，題目置於中間 -->
+    <!-- 頂部抬頭顯示器 (HUD)：題目精準置中，分數置於題目與自動射擊之間 -->
     <div id="hud" class="hidden">
         <div class="hud-stats-group">
             <div class="stat-badge" style="border-color: #f87171;">
@@ -603,9 +608,6 @@
             </div>
             <div class="stat-badge" style="border-color: #38bdf8;">
                 <span>🚀<span id="stage-display">1-1</span></span>
-            </div>
-            <div class="stat-badge" style="border-color: #facc15;">
-                <span>⭐<span id="score-display">0</span></span>
             </div>
         </div>
 
@@ -617,6 +619,9 @@
         </div>
 
         <div class="controls-group">
+            <div class="stat-badge" style="border-color: #facc15; pointer-events: none;">
+                <span>⭐<span id="score-display">0</span></span>
+            </div>
             <button id="autofire-btn" class="icon-btn" title="自動射擊開關">⚡</button>
             <button id="mute-btn" class="icon-btn" title="音效開關">🔊</button>
         </div>
@@ -1040,7 +1045,6 @@ function generateQuestion() {
 
 function spawnMeteorsForQuestion(a, b, answer) {
     meteors = [];
-    // 每一大關的三個小關分別為 2 / 3 / 4 顆隕石
     const count = getMeteorCountForStage(stage);
     const subStage = ((stage - 1) % 3) + 1; // 1, 2, 3
     // 每個大關的第一小關(1-1, 2-1, 3-1)，隕石大小調整至原先的 0.7 倍
