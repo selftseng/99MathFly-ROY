@@ -714,16 +714,22 @@
 <script>
 /**
  * ==========================================
- * 1. Web Audio API 復古街機音效 & 《雷電》風格漸進背景配樂引擎
+ * 1. Web Audio API 管弦交響樂配樂 & 音效引擎
  * ==========================================
- * 音樂設計理念（參考《雷電 Raiden》FM 合成器電子配樂）：
- * - WORLD_1 (1-1~1-3): 輕快明亮 C 大調進行曲（BPM 128），節奏輕盈愉悅
- * - BONUS_1 (巨石戰): 歡快高能 F 大調跳躍琶音（BPM 152），爽快連射感
- * - WORLD_2 (2-1~2-3): 太空巡航 A 小調旋律（BPM 144），加重低音與推進張力
- * - BONUS_2 (隕石雨): 疾風 G 大調十六分音符衝刺（BPM 164），緊湊明快
- * - WORLD_3 (3-1~3-3): 高張力 D 小調／半音階最終決戰曲（BPM 168），緊張感十足
+ * 完全採用管弦樂音色建模（無電子方波/鋸齒波合成器）：
+ * - 弦樂合奏（Strings Ensemble）：雙重失諧正弦/三角泛音疊加 + 柔和低通濾波 + 弓弦起音包絡
+ * - 銅管號角（French Horn / Brass）：溫暖中頻泛音共振，用於進行曲與高張力樂段
+ * - 大提琴與低音提琴（Cello & Contrabass）：厚實木質共鳴低音線
+ * - 管弦打擊（Timpani 定音鼓 & Triangle 三角鐵）：共鳴定音鼓重音與清脆金屬泛音
+ *
+ * 五段交響樂章隨關卡漸進（由輕快優雅逐步轉為緊湊激昂）：
+ * - WORLD_1 (1-1~1-3): 輕快田園弦樂小夜曲 (C 大調, BPM 122)
+ * - BONUS_1 (巨石戰): 歡快凱旋進行曲 (F 大調, BPM 144)
+ * - WORLD_2 (2-1~2-3): 星際遠征交響序曲 (A 小調, BPM 138)
+ * - BONUS_2 (30 隕石雨): 靈巧快板諧謔曲 Scherzo (G 大調, BPM 156)
+ * - WORLD_3 (3-1~3-3): 命運終章高張力交響曲 (D 小調, BPM 162)
  */
-class SoundEffects {
+class OrchestralAudio {
     constructor() {
         this.ctx = null;
         this.muted = false;
@@ -731,103 +737,123 @@ class SoundEffects {
         this.bgmTrack = null;
         this.bgmStep = 0;
 
-        // MIDI 音高轉頻率工具
         const m = (midi) => (midi ? 440 * Math.pow(2, (midi - 69) / 12) : 0);
 
-        // 五套獨立編曲（16 步進為 1 小節，共 32 步進 = 2 小節循環）
         this.tracks = {
-            // 第一大關：輕快明亮《雷電》Stage 1 風格 (C 大調, BPM 128)
+            // 第一大關：輕快優雅的弦樂小夜曲 (C 大調, BPM 122)
             WORLD_1: {
-                bpm: 128,
-                leadWave: 'triangle',
-                bassWave: 'triangle',
+                bpm: 122,
+                leadInstrument: 'strings',
+                harmonyInstrument: 'flute',
                 lead: [
-                    72, 0, 76, 79,  84, 0, 79, 76,  77, 0, 81, 84,  79, 0, 76, 0,
-                    74, 0, 77, 81,  79, 0, 76, 72,  74, 76, 77, 79,  76, 0, 72, 0
+                    72, 0, 76, 79,  84, 0, 83, 79,  81, 0, 77, 74,  79, 0, 0, 0,
+                    76, 0, 74, 72,  74, 0, 77, 81,  79, 0, 76, 74,  72, 0, 0, 0
+                ].map(m),
+                harmony: [
+                    64, 0, 67, 72,  76, 0, 74, 72,  72, 0, 69, 65,  71, 0, 0, 0,
+                    67, 0, 65, 64,  65, 0, 69, 72,  71, 0, 67, 65,  64, 0, 0, 0
                 ].map(m),
                 bass: [
-                    48, 0, 60, 0,  48, 0, 60, 0,  53, 0, 65, 0,  48, 0, 60, 0,
-                    50, 0, 62, 0,  48, 0, 60, 0,  55, 0, 59, 0,  48, 0, 48, 0
+                    48, 0, 55, 0,  48, 0, 55, 0,  53, 0, 60, 0,  55, 0, 59, 0,
+                    48, 0, 52, 0,  53, 0, 57, 0,  55, 0, 59, 0,  48, 0, 48, 0
                 ].map(m),
-                drums: [
-                    'K', 0, 'H', 0,  'S', 0, 'H', 0,  'K', 0, 'H', 0,  'S', 0, 'H', 'H',
-                    'K', 0, 'H', 0,  'S', 0, 'H', 0,  'K', 'K', 'S', 0,  'S', 'H', 'S', 0
+                perc: [
+                    'T_LOW', 0, 'TRI', 0,  0, 0, 'TRI', 0,  'T_MID', 0, 'TRI', 0,  'T_LOW', 0, 0, 0,
+                    'T_LOW', 0, 'TRI', 0,  0, 0, 'TRI', 0,  'T_MID', 0, 'T_LOW', 0,  'T_LOW', 0, 0, 0
                 ]
             },
 
-            // BONUS 1：歡快連射獎勵曲 (F 大調, BPM 152)
+            // BONUS 1：歡快凱旋進行曲 (F 大調, BPM 144)
             BONUS_1: {
-                bpm: 152,
-                leadWave: 'square',
-                bassWave: 'triangle',
-                lead: [
-                    77, 81, 84, 89,  84, 81, 84, 0,  79, 82, 86, 91,  86, 82, 86, 0,
-                    81, 84, 89, 93,  89, 84, 81, 79,  77, 79, 81, 84,  89, 0, 89, 0
-                ].map(m),
-                bass: [
-                    53, 65, 53, 65,  53, 65, 53, 65,  55, 67, 55, 67,  55, 67, 55, 67,
-                    57, 69, 57, 69,  53, 65, 53, 65,  60, 72, 60, 72,  53, 0, 53, 0
-                ].map(m),
-                drums: [
-                    'K', 'H', 'S', 'H',  'K', 'H', 'S', 'H',  'K', 'H', 'S', 'H',  'K', 'H', 'S', 'H',
-                    'K', 'H', 'S', 'H',  'K', 'H', 'S', 'H',  'K', 'S', 'K', 'S',  'S', 'S', 'K', 0
-                ]
-            },
-
-            // 第二大關：太空巡航中度緊張感 (A 小調, BPM 144)
-            WORLD_2: {
                 bpm: 144,
-                leadWave: 'sawtooth',
-                bassWave: 'sawtooth',
+                leadInstrument: 'brass',
+                harmonyInstrument: 'strings',
                 lead: [
-                    69, 0, 72, 76,  81, 0, 79, 76,  77, 0, 76, 74,  76, 0, 72, 0,
-                    69, 71, 72, 76,  80, 0, 76, 71,  72, 74, 76, 79,  81, 0, 76, 0
+                    77, 0, 81, 84,  89, 0, 84, 81,  82, 0, 86, 89,  84, 0, 0, 0,
+                    81, 84, 89, 88,  86, 84, 82, 81,  79, 81, 82, 84,  89, 0, 89, 0
+                ].map(m),
+                harmony: [
+                    65, 0, 69, 72,  77, 0, 72, 69,  70, 0, 74, 77,  72, 0, 0, 0,
+                    69, 72, 77, 76,  74, 72, 70, 69,  67, 69, 70, 72,  77, 0, 77, 0
                 ].map(m),
                 bass: [
-                    45, 45, 57, 45,  45, 45, 57, 45,  53, 53, 65, 53,  48, 48, 60, 48,
-                    45, 45, 57, 45,  52, 52, 64, 52,  53, 53, 55, 55,  45, 45, 45, 0
+                    53, 0, 60, 0,  53, 0, 60, 0,  58, 0, 65, 0,  53, 0, 60, 0,
+                    57, 0, 65, 0,  58, 0, 65, 0,  60, 0, 64, 0,  53, 0, 53, 0
                 ].map(m),
-                drums: [
-                    'K', 'H', 'S', 'H',  'K', 'K', 'S', 'H',  'K', 'H', 'S', 'H',  'K', 'H', 'S', 'H',
-                    'K', 'H', 'S', 'H',  'K', 'K', 'S', 'H',  'K', 'S', 'K', 'S',  'S', 'S', 'S', 0
+                perc: [
+                    'T_LOW', 0, 'T_MID', 0,  'T_LOW', 0, 'T_MID', 'T_MID',  'T_LOW', 0, 'T_MID', 0,  'T_LOW', 0, 'TRI', 0,
+                    'T_LOW', 0, 'T_MID', 0,  'T_LOW', 0, 'T_MID', 0,  'T_LOW', 'T_MID', 'T_LOW', 'T_MID',  'T_LOW', 0, 'T_LOW', 0
                 ]
             },
 
-            // BONUS 2：隕石雨高速衝刺曲 (G 大調, BPM 164)
+            // 第二大關：星際遠征交響序曲，小調推進感增強 (A 小調, BPM 138)
+            WORLD_2: {
+                bpm: 138,
+                leadInstrument: 'strings',
+                harmonyInstrument: 'brass',
+                lead: [
+                    69, 0, 72, 76,  81, 0, 79, 76,  77, 0, 76, 74,  76, 0, 71, 0,
+                    72, 0, 74, 76,  80, 0, 81, 83,  84, 0, 81, 76,  81, 0, 0, 0
+                ].map(m),
+                harmony: [
+                    57, 0, 60, 64,  69, 0, 67, 64,  65, 0, 64, 62,  64, 0, 59, 0,
+                    60, 0, 62, 64,  68, 0, 69, 71,  72, 0, 69, 64,  69, 0, 0, 0
+                ].map(m),
+                bass: [
+                    45, 45, 52, 0,  45, 45, 52, 0,  50, 50, 57, 0,  52, 52, 59, 0,
+                    48, 48, 55, 0,  52, 52, 59, 0,  53, 53, 52, 52,  45, 0, 45, 0
+                ].map(m),
+                perc: [
+                    'T_LOW', 0, 'T_MID', 0,  'T_LOW', 'T_LOW', 'T_MID', 0,  'T_LOW', 0, 'T_MID', 0,  'T_LOW', 0, 'T_MID', 'T_MID',
+                    'T_LOW', 0, 'T_MID', 0,  'T_LOW', 'T_LOW', 'T_MID', 0,  'T_LOW', 'T_MID', 'T_LOW', 'T_MID',  'T_LOW', 0, 0, 0
+                ]
+            },
+
+            // BONUS 2：靈巧快板諧謔曲 Scherzo，弦樂撥奏與快速跑動 (G 大調, BPM 156)
             BONUS_2: {
-                bpm: 164,
-                leadWave: 'square',
-                bassWave: 'sawtooth',
+                bpm: 156,
+                leadInstrument: 'flute',
+                harmonyInstrument: 'pizzicato',
                 lead: [
-                    79, 83, 86, 91,  86, 83, 79, 83,  81, 84, 88, 93,  88, 84, 81, 84,
-                    83, 86, 91, 95,  91, 86, 83, 81,  79, 81, 83, 86,  91, 0, 91, 0
+                    79, 83, 86, 91,  88, 86, 83, 81,  79, 81, 83, 86,  84, 81, 78, 0,
+                    79, 83, 86, 91,  93, 91, 88, 86,  84, 83, 81, 78,  79, 0, 79, 0
+                ].map(m),
+                harmony: [
+                    67, 0, 71, 0,  74, 0, 71, 0,  67, 0, 71, 0,  72, 0, 69, 0,
+                    67, 0, 71, 0,  76, 0, 74, 0,  72, 0, 69, 0,  67, 0, 67, 0
                 ].map(m),
                 bass: [
-                    55, 67, 55, 67,  55, 67, 55, 67,  57, 69, 57, 69,  57, 69, 57, 69,
-                    59, 71, 59, 71,  55, 67, 55, 67,  62, 74, 62, 74,  55, 0, 55, 0
+                    55, 0, 62, 0,  55, 0, 62, 0,  55, 0, 62, 0,  50, 0, 57, 0,
+                    55, 0, 62, 0,  60, 0, 67, 0,  50, 0, 57, 0,  55, 0, 55, 0
                 ].map(m),
-                drums: [
-                    'K', 'H', 'S', 'H',  'K', 'H', 'S', 'H',  'K', 'H', 'S', 'H',  'K', 'H', 'S', 'H',
-                    'K', 'H', 'S', 'H',  'K', 'H', 'S', 'H',  'K', 'S', 'K', 'S',  'S', 'S', 'K', 'S'
+                perc: [
+                    'TRI', 0, 'T_MID', 0,  'TRI', 0, 'T_MID', 0,  'TRI', 0, 'T_MID', 0,  'T_LOW', 0, 'T_MID', 0,
+                    'TRI', 0, 'T_MID', 0,  'TRI', 0, 'T_MID', 0,  'T_LOW', 'T_MID', 'T_LOW', 'T_MID',  'T_LOW', 0, 'TRI', 0
                 ]
             },
 
-            // 第三大關：最終決戰高張力《雷電》Boss/Final Stage 風格 (D 小調 + 半音階張力, BPM 168)
+            // 第三大關：命運終章高張力交響曲 (D 小調 + 半音階張力, BPM 162)
             WORLD_3: {
-                bpm: 168,
-                leadWave: 'sawtooth',
-                bassWave: 'sawtooth',
+                bpm: 162,
+                leadInstrument: 'brass',
+                harmonyInstrument: 'strings',
                 lead: [
                     74, 74, 75, 74,  77, 0, 76, 74,  73, 73, 74, 73,  76, 0, 74, 73,
                     74, 77, 81, 82,  81, 79, 77, 76,  77, 76, 74, 73,  74, 0, 86, 0
                 ].map(m),
-                bass: [
-                    38, 50, 38, 50,  38, 50, 38, 50,  37, 49, 37, 49,  37, 49, 37, 49,
-                    38, 50, 41, 53,  43, 55, 41, 53,  45, 57, 45, 57,  38, 38, 38, 0
+                harmony: [
+                    62, 62, 62, 62,  65, 65, 64, 62,  61, 61, 61, 61,  64, 64, 62, 61,
+                    62, 65, 69, 70,  69, 67, 65, 64,  65, 64, 62, 61,  62, 0, 74, 0
                 ].map(m),
-                drums: [
-                    'K', 'H', 'S', 'K',  'K', 'H', 'S', 'H',  'K', 'H', 'S', 'K',  'K', 'H', 'S', 'H',
-                    'K', 'K', 'S', 'H',  'K', 'K', 'S', 'H',  'K', 'S', 'K', 'S',  'S', 'S', 'S', 'S'
+                bass: [
+                    38, 38, 50, 38,  38, 38, 50, 38,  37, 37, 49, 37,  37, 37, 49, 37,
+                    38, 38, 41, 41,  43, 43, 41, 41,  45, 45, 45, 45,  38, 38, 38, 0
+                ].map(m),
+                perc: [
+                    'T_LOW', 'T_LOW', 'T_MID', 'T_LOW',  'T_LOW', 0, 'T_MID', 'T_MID',
+                    'T_LOW', 'T_LOW', 'T_MID', 'T_LOW',  'T_LOW', 0, 'T_MID', 'T_MID',
+                    'T_LOW', 'T_MID', 'T_LOW', 'T_MID',  'T_LOW', 'T_MID', 'T_LOW', 'T_MID',
+                    'T_LOW', 'T_LOW', 'T_MID', 'T_MID',  'T_LOW', 'T_LOW', 'T_LOW', 0
                 ]
             }
         };
@@ -877,17 +903,17 @@ class SoundEffects {
         this.init();
 
         const track = this.tracks[trackKey];
-        // 16 分音符步進間隔 (ms)
         const stepMs = (60 / track.bpm / 4) * 1000;
 
         const tick = () => {
             if (this.muted || !this.ctx || this.bgmTrack !== trackKey) return;
             const idx = this.bgmStep % 32;
-            const dur = (stepMs / 1000) * 0.92;
+            const dur = (stepMs / 1000) * 1.15;
 
-            this.triggerBGMNote(track.lead[idx], track.leadWave, 0.042, dur * 1.15);
-            this.triggerBGMNote(track.bass[idx], track.bassWave, 0.055, dur * 0.95);
-            this.triggerBGMDrum(track.drums[idx]);
+            this.playOrchestralVoice(track.lead[idx], track.leadInstrument, 0.048, dur * 1.25);
+            this.playOrchestralVoice(track.harmony[idx], track.harmonyInstrument, 0.028, dur * 1.15);
+            this.playOrchestralVoice(track.bass[idx], 'cello', 0.062, dur * 1.1);
+            this.playOrchestralPerc(track.perc[idx]);
 
             this.bgmStep++;
         };
@@ -896,110 +922,215 @@ class SoundEffects {
         this.bgmTimer = setInterval(tick, stepMs);
     }
 
-    triggerBGMNote(freq, waveType, peakGain, duration) {
+    // 管弦樂器音色建模：弦樂合奏、銅管號角、長笛、弦樂撥奏、大提琴
+    playOrchestralVoice(freq, instrument, peakGain, duration) {
         if (!freq || !this.ctx || this.muted) return;
         const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
 
-        osc.type = waveType;
-        osc.frequency.setValueAtTime(freq, now);
-
-        // FM / 濾波柔化，避免鋸齒波刺耳
-        if (waveType === 'sawtooth') {
+        if (instrument === 'strings') {
+            // 弦樂合奏：雙重微調失諧振盪器 + 柔和低通濾波 + 弓弦漸入包絡
             const filter = this.ctx.createBiquadFilter();
             filter.type = 'lowpass';
-            filter.frequency.setValueAtTime(1650, now);
-            osc.connect(filter);
-            filter.connect(gain);
-        } else {
-            osc.connect(gain);
-        }
+            filter.frequency.setValueAtTime(1450, now);
 
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(peakGain, now + 0.012);
-        gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
-
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + duration + 0.01);
-    }
-
-    triggerBGMDrum(type) {
-        if (!type || !this.ctx || this.muted) return;
-        const now = this.ctx.currentTime;
-
-        if (type === 'K') {
-            // 電子大鼓 Kick
-            const osc = this.ctx.createOscillator();
             const gain = this.ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(135, now);
-            osc.frequency.exponentialRampToValueAtTime(38, now + 0.09);
+            gain.gain.setValueAtTime(0.0005, now);
+            gain.gain.linearRampToValueAtTime(peakGain, now + 0.045);
+            gain.gain.exponentialRampToValueAtTime(0.0008, now + duration + 0.08);
 
-            gain.gain.setValueAtTime(0.09, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+            [-6, 6].forEach(detuneCents => {
+                const osc = this.ctx.createOscillator();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, now);
+                osc.detune.setValueAtTime(detuneCents, now);
+                osc.connect(filter);
+                osc.start(now);
+                osc.stop(now + duration + 0.1);
+            });
+
+            filter.connect(gain);
+            gain.connect(this.ctx.destination);
+        } else if (instrument === 'brass') {
+            // 銅管號角（法國號/小號）：基頻與八度泛音疊加 + 暖色動態濾波包絡
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(650, now);
+            filter.frequency.linearRampToValueAtTime(1550, now + 0.04);
+            filter.frequency.exponentialRampToValueAtTime(850, now + duration);
+
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(0.0005, now);
+            gain.gain.linearRampToValueAtTime(peakGain, now + 0.025);
+            gain.gain.exponentialRampToValueAtTime(0.0008, now + duration + 0.04);
+
+            const osc1 = this.ctx.createOscillator();
+            osc1.type = 'triangle';
+            osc1.frequency.setValueAtTime(freq, now);
+
+            const osc2 = this.ctx.createOscillator();
+            osc2.type = 'sine';
+            osc2.frequency.setValueAtTime(freq * 2, now);
+
+            const subGain = this.ctx.createGain();
+            subGain.gain.setValueAtTime(0.32, now);
+
+            osc1.connect(filter);
+            osc2.connect(subGain);
+            subGain.connect(filter);
+
+            filter.connect(gain);
+            gain.connect(this.ctx.destination);
+
+            osc1.start(now);
+            osc2.start(now);
+            osc1.stop(now + duration + 0.05);
+            osc2.stop(now + duration + 0.05);
+        } else if (instrument === 'flute') {
+            // 交響長笛：純淨正弦波 + 輕微氣息顫音 (Vibrato)
+            const osc = this.ctx.createOscillator();
+            const lfo = this.ctx.createOscillator();
+            const lfoGain = this.ctx.createGain();
+            const gain = this.ctx.createGain();
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+
+            lfo.type = 'sine';
+            lfo.frequency.setValueAtTime(5.2, now);
+            lfoGain.gain.setValueAtTime(3.5, now);
+            lfo.connect(lfoGain);
+            lfoGain.connect(osc.frequency);
+
+            gain.gain.setValueAtTime(0.0005, now);
+            gain.gain.linearRampToValueAtTime(peakGain * 1.15, now + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.0008, now + duration + 0.04);
 
             osc.connect(gain);
             gain.connect(this.ctx.destination);
+
             osc.start(now);
-            osc.stop(now + 0.095);
-        } else if (type === 'S') {
-            // 街機小鼓 Snare
+            lfo.start(now);
+            osc.stop(now + duration + 0.05);
+            lfo.stop(now + duration + 0.05);
+        } else if (instrument === 'pizzicato') {
+            // 弦樂撥奏 (Pizzicato)：短促彈性撥弦共鳴
             const osc = this.ctx.createOscillator();
             const gain = this.ctx.createGain();
             osc.type = 'triangle';
-            osc.frequency.setValueAtTime(220, now);
-            osc.frequency.exponentialRampToValueAtTime(85, now + 0.07);
+            osc.frequency.setValueAtTime(freq, now);
 
-            gain.gain.setValueAtTime(0.06, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(peakGain * 1.2, now + 0.008);
+            gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
 
             osc.connect(gain);
             gain.connect(this.ctx.destination);
             osc.start(now);
-            osc.stop(now + 0.075);
-        } else if (type === 'H') {
-            // 高頻閉合鈸 Hi-hat
-            const osc = this.ctx.createOscillator();
+            osc.stop(now + 0.15);
+        } else if (instrument === 'cello') {
+            // 大提琴／低音提琴：厚實溫暖低頻基音 + 二次泛音木質共鳴
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(520, now);
+
             const gain = this.ctx.createGain();
-            osc.type = 'square';
-            osc.frequency.setValueAtTime(5200, now);
+            gain.gain.setValueAtTime(0.0008, now);
+            gain.gain.linearRampToValueAtTime(peakGain, now + 0.025);
+            gain.gain.exponentialRampToValueAtTime(0.0008, now + duration + 0.05);
 
-            gain.gain.setValueAtTime(0.016, now);
-            gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.025);
+            const osc1 = this.ctx.createOscillator();
+            osc1.type = 'sine';
+            osc1.frequency.setValueAtTime(freq, now);
 
-            osc.connect(gain);
+            const osc2 = this.ctx.createOscillator();
+            osc2.type = 'triangle';
+            osc2.frequency.setValueAtTime(freq * 2, now);
+
+            const overtoneGain = this.ctx.createGain();
+            overtoneGain.gain.setValueAtTime(0.28, now);
+
+            osc1.connect(filter);
+            osc2.connect(overtoneGain);
+            overtoneGain.connect(filter);
+
+            filter.connect(gain);
             gain.connect(this.ctx.destination);
-            osc.start(now);
-            osc.stop(now + 0.03);
+
+            osc1.start(now);
+            osc2.start(now);
+            osc1.stop(now + duration + 0.06);
+            osc2.stop(now + duration + 0.06);
         }
     }
 
+    // 管弦打擊樂器：定音鼓 (Timpani) 與三角鐵 (Triangle)
+    playOrchestralPerc(type) {
+        if (!type || !this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+
+        if (type === 'T_LOW' || type === 'T_MID') {
+            // 定音鼓 (Timpani)：低頻膜鳴音高微降 + 鼓腔餘韻
+            const startFreq = type === 'T_LOW' ? 98 : 130.81; // G2 或 C3
+            const endFreq = type === 'T_LOW' ? 73.42 : 98;    // D2 或 G2
+
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(startFreq * 1.15, now);
+            osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.24);
+
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.11, now + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.3);
+        } else if (type === 'TRI') {
+            // 管弦三角鐵 (Triangle)：清脆高頻鐘鳴泛音
+            [2637, 3951].forEach((freq, idx) => {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, now);
+
+                gain.gain.setValueAtTime(idx === 0 ? 0.018 : 0.01, now);
+                gain.gain.exponentialRampToValueAtTime(0.0003, now + 0.16);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.17);
+            });
+        }
+    }
+
+    // 遊戲互動音效（保留清脆回饋感）
     playLaser() {
         if (this.muted || !this.ctx) return;
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(780, this.ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(180, this.ctx.currentTime + 0.11);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(820, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(220, this.ctx.currentTime + 0.10);
 
         gain.gain.setValueAtTime(0.08, this.ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.11);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.10);
 
         osc.connect(gain);
         gain.connect(this.ctx.destination);
         osc.start();
-        osc.stop(this.ctx.currentTime + 0.11);
+        osc.stop(this.ctx.currentTime + 0.10);
     }
 
     playHit() {
         if (this.muted || !this.ctx) return;
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(320, this.ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(140, this.ctx.currentTime + 0.06);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(300, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(130, this.ctx.currentTime + 0.06);
 
         gain.gain.setValueAtTime(0.09, this.ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.06);
@@ -1035,11 +1166,11 @@ class SoundEffects {
         const now = this.ctx.currentTime;
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(160, now);
-        osc.frequency.linearRampToValueAtTime(95, now + 0.28);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(155, now);
+        osc.frequency.linearRampToValueAtTime(92, now + 0.28);
 
-        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.setValueAtTime(0.18, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
 
         osc.connect(gain);
@@ -1055,9 +1186,9 @@ class SoundEffects {
         notes.forEach((freq, i) => {
             const osc = this.ctx.createOscillator();
             const gain = this.ctx.createGain();
-            osc.type = 'square';
+            osc.type = 'triangle';
             osc.frequency.setValueAtTime(freq, now + i * 0.08);
-            gain.gain.setValueAtTime(0.09, now + i * 0.08);
+            gain.gain.setValueAtTime(0.11, now + i * 0.08);
             gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.25);
             osc.connect(gain);
             gain.connect(this.ctx.destination);
@@ -1085,7 +1216,7 @@ class SoundEffects {
     }
 }
 
-const sfx = new SoundEffects();
+const sfx = new OrchestralAudio();
 
 /**
  * ==========================================
@@ -1175,18 +1306,18 @@ function getStageLabel(st) {
 
 // 每一大關的第 1、2、3 小關分別為 2、3、4 顆隕石
 function getMeteorCountForStage(st) {
-    const subStage = ((st - 1) % 3) + 1; // 1, 2, 3
-    return subStage + 1; // 2, 3, 4
+    const subStage = ((st - 1) % 3) + 1;
+    return subStage + 1;
 }
 
-// 依據目前關卡或 Bonus 切換對應的《雷電》風格背景音樂
+// 依據目前關卡或 Bonus 切換對應的交響樂章
 function syncBGMForCurrentState() {
     if (gameState === 'BONUS_1') {
         sfx.playBGM('BONUS_1');
     } else if (gameState === 'BONUS_2') {
         sfx.playBGM('BONUS_2');
     } else if (gameState === 'PLAYING') {
-        const world = Math.ceil(stage / 3); // 1, 2, 3
+        const world = Math.ceil(stage / 3);
         sfx.playBGM(`WORLD_${world}`);
     } else {
         sfx.stopBGM(true);
@@ -1298,7 +1429,7 @@ function generateQuestion() {
 function spawnMeteorsForQuestion(a, b, answer) {
     meteors = [];
     const count = getMeteorCountForStage(stage);
-    const subStage = ((stage - 1) % 3) + 1; // 1, 2, 3
+    const subStage = ((stage - 1) % 3) + 1;
     // 每個大關的第一小關(1-1, 2-1, 3-1)，隕石大小調整至原先的 0.7 倍
     const sizeScale = subStage === 1 ? 0.7 : 1.0;
 
@@ -1470,7 +1601,6 @@ function startBonus2() {
 }
 
 function spawnBonus2MiniMeteor() {
-    // 原先半徑為 Math.max(36, Math.min(44, width * 0.09))，調整為 0.7 倍大小
     const baseRadius = Math.max(36, Math.min(44, width * 0.09));
     const radius = Math.round(baseRadius * 0.7);
     const margin = radius + 14;
@@ -1791,7 +1921,6 @@ function update(dt) {
         bonus2SpawnTimer -= dt;
         if (bonus2Spawned < bonus2Total && bonus2SpawnTimer <= 0) {
             spawnBonus2MiniMeteor();
-            // 30 顆 0.7 倍大小隕石，間隔 0.18 ~ 0.36 秒
             bonus2SpawnTimer = 0.18 + Math.random() * 0.18;
         }
 
