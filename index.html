@@ -651,7 +651,7 @@
                 <div class="instructions-box">
                     <div>🕹️ <span>操作：</span>左下搖桿左右滑動，右下圓鈕或空白鍵射擊</div>
                     <div>🗺️ <span>關卡：</span>三大關共 9 小關，每大關過關開啟 Bonus</div>
-                    <div>🎁 <span>獎勵：</span>第一關後擊碎 30 血巨石；第二關後全滅 20 隕石</div>
+                    <div>🎁 <span>獎勵：</span>第一關後擊碎 50 血巨石；第二關後全滅 20 隕石</div>
                 </div>
             </div>
 
@@ -869,6 +869,7 @@ let invulnerableTimer = 0;
 
 // Bonus 關卡專屬狀態
 let bonus1Meteor = null;
+const BONUS1_MAX_HP = 50;
 let bonus2Total = 20;
 let bonus2Spawned = 0;
 let bonus2Destroyed = 0;
@@ -1025,6 +1026,10 @@ function generateQuestion() {
 function spawnMeteorsForQuestion(a, b, answer) {
     meteors = [];
     const count = getMeteorCountForStage(stage);
+    const subStage = ((stage - 1) % 3) + 1; // 1, 2, 3
+    // 每個大關的第一小關(1-1, 2-1, 3-1)，隕石大小調整至原先的 0.7 倍
+    const sizeScale = subStage === 1 ? 0.7 : 1.0;
+
     const choices = new Set([answer]);
 
     const plausiblePool = [
@@ -1068,7 +1073,8 @@ function spawnMeteorsForQuestion(a, b, answer) {
     const spawnedPositions = [];
 
     choiceArray.forEach((val, idx) => {
-        const radius = Math.max(24, Math.min(40, width / (count * 2.95)));
+        const baseRadius = Math.max(24, Math.min(40, width / (count * 2.95)));
+        const radius = Math.round(baseRadius * sizeScale);
         const margin = radius + 14;
         const usableWidth = Math.max(20, width - margin * 2);
 
@@ -1127,10 +1133,10 @@ function startBonus1() {
         x: width / 2,
         y: -bigRadius - 20,
         radius: bigRadius,
-        hp: 30,
-        maxHp: 30,
+        hp: BONUS1_MAX_HP,
+        maxHp: BONUS1_MAX_HP,
         vx: (Math.random() < 0.5 ? -1 : 1) * 55,
-        vy: 34 * heightScale,
+        vy: 26 * heightScale, // 50 血量配合微幅放慢下落速度，確保手動連射可擊破
         rotation: 0,
         rotSpeed: 0.35,
         vertices: createPolygonVertices(bigRadius, 14, 0.18),
@@ -1139,7 +1145,7 @@ function startBonus1() {
     };
 
     sfx.playStageUp();
-    showStageBanner('🎁 BONUS 1！擊碎 30 血巨型隕石！', true);
+    showStageBanner(`🎁 BONUS 1！擊碎 ${BONUS1_MAX_HP} 血巨型隕石！`, true);
     updateHUD();
 }
 
@@ -1190,7 +1196,6 @@ function startBonus2() {
 }
 
 function spawnBonus2MiniMeteor() {
-    // 原本半徑為 Math.max(18, Math.min(22, width * 0.045))，現 2 倍放大
     const radius = Math.max(36, Math.min(44, width * 0.09));
     const margin = radius + 14;
     const usableWidth = Math.max(20, width - margin * 2);
@@ -1305,8 +1310,8 @@ function updateHUD() {
         stageEl.textContent = 'BONUS 1';
         boardEl.classList.add('bonus-mode');
         const hpLeft = bonus1Meteor ? Math.max(0, bonus1Meteor.hp) : 0;
-        qTextEl.textContent = `🔥 BONUS 1：擊碎大隕石 (${hpLeft}/30)`;
-        barEl.style.width = `${(hpLeft / 30) * 100}%`;
+        qTextEl.textContent = `🔥 BONUS 1：擊碎大隕石 (${hpLeft}/${BONUS1_MAX_HP})`;
+        barEl.style.width = `${(hpLeft / BONUS1_MAX_HP) * 100}%`;
     } else if (gameState === 'BONUS_2') {
         stageEl.textContent = 'BONUS 2';
         boardEl.classList.add('bonus-mode');
@@ -1349,7 +1354,7 @@ function triggerManualFire() {
     sfx.init();
     if (player.fireCooldown <= 0) {
         fireBullet();
-        const cooldown = (gameState === 'BONUS_1' || gameState === 'BONUS_2') ? 0.11 : player.fireInterval;
+        const cooldown = (gameState === 'BONUS_1' || gameState === 'BONUS_2') ? 0.10 : player.fireInterval;
         player.fireCooldown = cooldown;
     }
 }
@@ -1445,7 +1450,7 @@ function update(dt) {
     player.x = Math.max(halfW, Math.min(width - halfW, player.x));
 
     player.fireCooldown -= dt;
-    const activeFireInterval = (gameState === 'BONUS_1' || gameState === 'BONUS_2') ? 0.13 : player.fireInterval;
+    const activeFireInterval = (gameState === 'BONUS_1' || gameState === 'BONUS_2') ? 0.12 : player.fireInterval;
     if ((player.autoFire || keys.space) && player.fireCooldown <= 0) {
         fireBullet();
         player.fireCooldown = activeFireInterval;
@@ -1509,7 +1514,6 @@ function update(dt) {
         bonus2SpawnTimer -= dt;
         if (bonus2Spawned < bonus2Total && bonus2SpawnTimer <= 0) {
             spawnBonus2MiniMeteor();
-            // 配合 2 倍大的隕石，間隔調整為 0.24 ~ 0.44 秒
             bonus2SpawnTimer = 0.24 + Math.random() * 0.20;
         }
 
@@ -1804,7 +1808,7 @@ function drawMeteors() {
             ctx.fillStyle = m.palette.fill;
             ctx.strokeStyle = m.palette.stroke;
         }
-        ctx.lineWidth = gameState === 'BONUS_2' ? 3 : 3;
+        ctx.lineWidth = gameState === 'BONUS_2' ? 3 : 2.5;
         ctx.fill();
         ctx.stroke();
 
@@ -1816,16 +1820,16 @@ function drawMeteors() {
         ctx.restore();
 
         if (gameState === 'PLAYING') {
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.76)';
             ctx.beginPath();
-            ctx.arc(0, 0, m.radius * 0.65, 0, Math.PI * 2);
+            ctx.arc(0, 0, m.radius * 0.72, 0, Math.PI * 2);
             ctx.fill();
 
             ctx.fillStyle = m.wrongHit ? '#fca5a5' : '#ffffff';
-            ctx.font = `700 ${Math.floor(m.radius * 0.72)}px 'Fredoka', 'Noto Sans TC', sans-serif`;
+            ctx.font = `700 ${Math.max(14, Math.floor(m.radius * 0.78))}px 'Fredoka', 'Noto Sans TC', sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(m.value, 0, 2);
+            ctx.fillText(m.value, 0, 1);
         } else if (gameState === 'BONUS_2') {
             ctx.fillStyle = 'rgba(254, 240, 138, 0.88)';
             ctx.beginPath();
